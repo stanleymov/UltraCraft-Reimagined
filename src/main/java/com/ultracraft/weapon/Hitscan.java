@@ -216,6 +216,9 @@ public final class Hitscan {
 					// its altBeam, so the reflection is a copy of the railcannon shot
 					coin.shoot(shooter, c.point());
 					if (beam.kind() == 2 || beam.kind() == 5) coin.altBeam = beam == RAILCANNON_MALICIOUS ? 2 : 1;
+					// a hammered core's Grenade Beam is not the revolver's either (RevolverBeam: the coin re-aims that beam):
+					// it goes on to the target and blows up there, not at the coin (issue 4)
+					if (beam == GRENADE_BEAM) coin.altBeam = 3;
 					lastHitCoin = true;
 					Net.toNear(world, c.point(), new HitPayload(HitPayload.COIN_HIT, HitPayload.REVOLVER, 0, c.point()));
 					end = c.point();

@@ -44,7 +44,7 @@ public class CoinEntity extends Entity {
 	public boolean landedSeen;
 
 	public float power = 2;
-	/** Coin.altBeam: the beam that hit it when it was not the revolver's (1 = railcannon, 2 = Malicious railcannon), reflected as is. */
+	/** Coin.altBeam: the beam that hit it when it was not the revolver's (1 = railcannon, 2 = Malicious railcannon, 3 = a hammered core's Grenade Beam), reflected as is. */
 	public int altBeam;
 	/**
 	 * The coin's Rigidbody falls with Physics.gravity, which ULTRAKILL sets to (0, -40, 0) (globalgamemanagers
@@ -117,6 +117,11 @@ public class CoinEntity extends Entity {
 		return age;
 	}
 
+	/** /ukdebug coin: a test coin starts this many seconds into its flight. */
+	public void debugAge(float seconds) {
+		age = seconds;
+	}
+
 	@Override
 	public void tick() {
 		super.tick();
@@ -132,10 +137,12 @@ public class CoinEntity extends Entity {
 				if (landedAge >= 5f) discard();
 			} else if (!isShot()) {
 				// Start: Invoke TripleTime 0.35, TripleTimeEnd 0.417, DoubleTime 1, GetDeleted 5
-				boolean doubled = (age >= 0.35f && age < 0.417f) || age >= 1f;
-				hitTimes = 1; // one target per coin (a split coin still carries the doubled power)
-				if (doubled) power += 1;
-				dataTracker.set(DOUBLED, doubled);
+				// TripleTime / DoubleTime: hitTimes 2 (a split shot: two ricochets); TripleTimeEnd: back to 1. Power only
+				// grows coin to coin (+1) and on a punch; it used to grow every tick in these windows (issue 4: coins hit
+				// for up to 66 points, and never split)
+				boolean split = (age >= 0.35f && age < 0.417f) || age >= 1f;
+				hitTimes = split ? 2 : 1;
+				dataTracker.set(DOUBLED, split);
 				// OnCollisionEnter with the environment -> GetDeleted; Invoke("GetDeleted", 5) as well
 				if (physicsStep(dt) || age >= 5f) {
 					dataTracker.set(LANDED, true);
@@ -303,9 +310,8 @@ public class CoinEntity extends Entity {
 				if (dir.lengthSquared() < 1e-6) dir = new Vec3d(0, -1, 0);
 				dir = dir.normalize();
 				if (altBeam != 0 && shooter != null) {
+					// the railcannon's and the core's beams are not splitcoinable: one reflection
 					fireAltBeam(world, shooter, from, dir);
-					hitTimes--;
-					if (hitTimes > 0) { reflectIn = 0.05f; return; }
 					discard();
 					return;
 				}
@@ -318,11 +324,71 @@ public class CoinEntity extends Entity {
 		}
 		if (shooter != null && scored) Net.toPlayer(shooter, new HitPayload(HitPayload.RICOSHOT, HitPayload.COIN, ricochets, 0, from));
 		hitTimes--;
-		if (hitTimes > 0) {
+		// only the revolver's own beam splits (altBeam beams are not splitcoinable in the game; Revolver Beam Super is,
+		// and our charged Piercer reflects as a revolver beam)
+		if (hitTimes > 0 && altBeam == 0) {
 			// second hit of a split coin 0.05 s later; hitPoint stays the original so a target-less
 			// reflection continues along the incoming beam, as in the game
 			reflectIn = 0.05f;
 			return;
+		}
+		discard();
+	}
+
+	/** Punch.ActiveFrame: a Feedbacker punch takes a coin once it is "doubled" (from TripleTime, 0.35 s, on). */
+	public boolean punchable() {
+		return !isShot() && !isLanded() && isAlive() && age >= 0.35f;
+	}
+
+	/**
+	 * Coin.Punchflection (issue 4: punching a coin did nothing): the coin hits the nearest enemy it can see with its
+	 * power (+50 FISTFUL OF DOLLAR), else flies along the camera to the wall; a copy of it then pops up 25 u/s
+	 * where it hit, one power stronger (past power 5 only after an enemy).
+	 */
+	public void punchflection(ServerPlayerEntity p, Vec3d camera, Vec3d look) {
+		if (!punchable()) return;
+		ServerWorld world = (ServerWorld) getWorld();
+		ricochets++;
+		dataTracker.set(SHOT, true);
+		Vec3d from = getPos();
+		double range = Damage.rangeBlocks();
+		LivingEntity target = null;
+		double best = Double.MAX_VALUE;
+		boolean bossFound = false;
+		for (LivingEntity e : world.getEntitiesByClass(LivingEntity.class, getBoundingBox().expand(range), e -> e.isAlive() && e != p && !(e instanceof ServerPlayerEntity))) {
+			boolean boss = Damage.isBoss(e);
+			if (bossFound && !boss) continue;
+			double d = e.squaredDistanceTo(this);
+			if ((d < best || (boss && !bossFound)) && canSee(world, from, headOf(e))) { best = d; target = e; bossFound = boss; }
+		}
+		Vec3d newAt;
+		boolean enemy = target != null;
+		if (enemy) {
+			Vec3d head = headOf(target);
+			Vec3d dir = head.subtract(from).normalize();
+			boolean wasAlive = target.isAlive();
+			Damage.deal(p, target, power * 2, dir, 10000f, com.ultracraft.net.HitPayload.COIN);
+			boolean killed = wasAlive && !target.isAlive();
+			Net.toNear(world, from, new BeamPayload(3, -1, from, head));
+			Net.toNear(world, head, new HitPayload(killed ? HitPayload.KILL : HitPayload.ENEMY_HIT, HitPayload.COIN, 1, Damage.flags(target), head));
+			newAt = head;
+		} else {
+			// no enemy: along the camera to the first wall (nothing there: the coin is gone)
+			Vec3d end = camera.add(look.multiply(range));
+			BlockHitResult block = world.raycast(com.ultracraft.weapon.Plants.ctx(camera, end, this));
+			Net.toNear(world, from, new BeamPayload(3, -1, from, block.getType() == HitResult.Type.MISS ? end : block.getPos()));
+			newAt = block.getType() == HitResult.Type.MISS ? null : block.getPos().subtract(look.multiply(Damage.SCALE_BLOCKS));
+		}
+		// JUGGLE 4: the fist's Hook (and the style entry when an enemy took it); 5: the Hook only
+		Net.toPlayer(p, new HitPayload(HitPayload.JUGGLE, HitPayload.PUNCH, enemy ? 4 : 5, from));
+		if (newAt != null) {
+			CoinEntity c = new CoinEntity(UKEntities.COIN.get(), world);
+			c.setPosition(newAt);
+			c.owner = p.getUuid();
+			c.power = enemy || power < 5 ? power + 1 : power;
+			c.ricochets = ricochets;
+			c.bounce();
+			world.spawnEntity(c);
 		}
 		discard();
 	}
@@ -338,6 +404,14 @@ public class CoinEntity extends Entity {
 	}
 
 	private void fireAltBeam(ServerWorld world, ServerPlayerEntity shooter, Vec3d from, Vec3d dir) {
+		if (altBeam == 3) {
+			// the hammered core's Grenade Beam, re-aimed: Explosion Big where it ends (another coin hands it on again)
+			java.util.List<com.ultracraft.weapon.Hitscan.Hit> hits = com.ultracraft.weapon.Hitscan.fire(shooter, from, dir, com.ultracraft.weapon.Hitscan.GRENADE_BEAM, 0, false);
+			if (com.ultracraft.weapon.Hitscan.lastHitCoin) return;
+			Vec3d endAt = hits.isEmpty() ? com.ultracraft.weapon.Hitscan.lastEnd : hits.get(hits.size() - 1).point();
+			com.ultracraft.weapon.Explosions.explode(world, shooter, endAt, com.ultracraft.weapon.Explosions.SUPER, false, "hammer0", null);
+			return;
+		}
 		com.ultracraft.weapon.Hitscan.Beam b = altBeam == 2 ? com.ultracraft.weapon.Hitscan.RAILCANNON_MALICIOUS : com.ultracraft.weapon.Hitscan.RAILCANNON;
 		com.ultracraft.weapon.Hitscan.fire(shooter, from, dir, b, 0, false);
 		if (altBeam == 2 && !com.ultracraft.weapon.Hitscan.lastHitCoin)

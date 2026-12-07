@@ -324,6 +324,8 @@ public final class StyleState {
 			}
 			// boosting your own pellets (arg 1) is no parry of anything hostile: no points
 			case HitPayload.PARRY -> { if (h.arg() != 1) addPoints(100, "ultrakill.parry", null, -1, ""); }
+			// Coin.Punchflection on an enemy: AddPoints(50, "ultrakill.fistfullofdollar")
+			case HitPayload.JUGGLE -> { if (h.arg() == 4) addPoints(50, "ultrakill.fistfullofdollar", null, -1, ""); }
 			case HitPayload.RICOSHOT -> {
 				// Coin.RicoshotPointsCheck: 50, +50 ULTRA, +15 per ricochet past the first
 				int points = 50;

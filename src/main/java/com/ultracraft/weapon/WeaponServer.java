@@ -490,6 +490,29 @@ public final class WeaponServer {
 			if (ParryServer.tryParryProjectiles(p, start, d, true, pelletWindow)) return;
 		}
 
+		// Punch.ActiveFrame, Heavy: our chainsaw within 0.1 u of the camera, else on a 4 u ray / 0.3 u box ahead, comes off
+		// whatever it saws as a sawblade to the parry look target, with the parry flash and a full punch stamina
+		if (heavy) {
+			com.ultracraft.entity.UKProjectileEntity saw = null;
+			double sawDist = Double.MAX_VALUE;
+			double box = 0.3 * Damage.SCALE_BLOCKS;
+			for (Entity e : world.getOtherEntities(p, new Box(start, end).expand(box + 0.5), ent -> ent instanceof com.ultracraft.entity.UKProjectileEntity u && u.kind() == com.ultracraft.entity.ProjectileKind.CHAINSAW && u.ownedBy(p) && ent.isAlive())) {
+				Box sb = e.getBoundingBox().expand(box);
+				double sd = sb.contains(start) || e.getPos().distanceTo(start) <= 0.1 * Damage.SCALE_BLOCKS ? 0 : sb.raycast(start, end).map(h -> h.distanceTo(start)).orElse(Double.MAX_VALUE);
+				if (sd < sawDist) { sawDist = sd; saw = (com.ultracraft.entity.UKProjectileEntity) e; }
+			}
+			if (Damage.debug) com.ultracraft.UltraCraft.LOG.info("[weapons] knuckleblaster saw check: {}", saw == null ? "none in reach" : "saw " + saw.getId() + " at " + String.format("%.2f", sawDist));
+			if (saw != null) {
+				Vec3d look = parryLookTarget(p, start, d);
+				Vec3d at = saw.getPos();
+				if (saw.knuckleblast(world, p, start, look)) {
+					ParryServer.flash(p, at);
+					Net.toPlayer(p, new HitPayload(HitPayload.JUGGLE, HitPayload.HEAVYPUNCH, 6, at));
+					return;
+				}
+			}
+		}
+
 		List<Entity> list = world.getOtherEntities(p, new Box(start, end).expand(radius), e -> e instanceof LivingEntity && e.isAlive());
 		LivingEntity best = null;
 		double bestDist = Double.MAX_VALUE;
@@ -513,6 +536,21 @@ public final class WeaponServer {
 				bestDist = hit.get().distanceTo(start);
 				best = (LivingEntity) e;
 				point = hit.get();
+			}
+		}
+		// Punch.ActiveFrame: the Feedbacker's ray (4 u, then a 1 u sphere) meets a doubled coin before the enemy behind it:
+		// Coin.DelayedPunchflection, and the punch is spent (issue 4: punching a coin did nothing)
+		if (!heavy) {
+			com.ultracraft.entity.CoinEntity coin = null;
+			double coinDist = bestDist;
+			for (var c : world.getEntitiesByClass(com.ultracraft.entity.CoinEntity.class, new Box(start, end).expand(radius), com.ultracraft.entity.CoinEntity::punchable)) {
+				Box cb = c.getBoundingBox().expand(radius);
+				double cd = cb.contains(start) ? 0 : cb.raycast(start, end).map(h -> h.distanceTo(start)).orElse(Double.MAX_VALUE);
+				if (cd <= coinDist) { coinDist = cd; coin = c; }
+			}
+			if (coin != null) {
+				coin.punchflection(p, start, d);
+				return;
 			}
 		}
 		// an End crystal in front of anything living takes the punch instead (not living, so the search above skips it;

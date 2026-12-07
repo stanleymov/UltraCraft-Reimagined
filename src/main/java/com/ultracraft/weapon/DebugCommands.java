@@ -18,6 +18,9 @@ import java.util.List;
  * <ul>
  * <li>/ukdebug sawring [saws]: a magnet shot into the ground 6 blocks ahead, then Attractor saws fired past it from
  * V1's eye, a few ticks apart, so they are caught and circle it.</li>
+ * <li>/ukdebug coin [age tenths] [blocks]: one of V1's coins hanging still on the crosshair, `age` tenths of a second
+ * into its flight (10+ or 4: a split coin; 4+ can be punched), for testing coin shots and punches by hand.</li>
+ * <li>/ukdebug core: one of V1's Core Eject cores hanging still 1.5 blocks ahead, for a Jackhammer swing.</li>
  * </ul>
  */
 public final class DebugCommands {
@@ -33,6 +36,14 @@ public final class DebugCommands {
 				.executes(c -> cannonball(c.getSource().getPlayerOrThrow(), 100))
 				.then(CommandManager.argument("charge", IntegerArgumentType.integer(0, 100))
 					.executes(c -> cannonball(c.getSource().getPlayerOrThrow(), IntegerArgumentType.getInteger(c, "charge")))))
+			.then(CommandManager.literal("coin")
+				.executes(c -> coin(c.getSource().getPlayerOrThrow(), 12, 3))
+				.then(CommandManager.argument("age", IntegerArgumentType.integer(0, 45))
+					.executes(c -> coin(c.getSource().getPlayerOrThrow(), IntegerArgumentType.getInteger(c, "age"), 3))
+					.then(CommandManager.argument("blocks", IntegerArgumentType.integer(1, 10))
+						.executes(c -> coin(c.getSource().getPlayerOrThrow(), IntegerArgumentType.getInteger(c, "age"), IntegerArgumentType.getInteger(c, "blocks"))))))
+			.then(CommandManager.literal("core")
+				.executes(c -> core(c.getSource().getPlayerOrThrow())))
 			.then(CommandManager.literal("blast")
 				.executes(c -> blast(c.getSource().getPlayerOrThrow(), 5)))
 			.then(CommandManager.literal("sawring")
@@ -65,6 +76,25 @@ public final class DebugCommands {
 		Vec3d at = hit.getType() == net.minecraft.util.hit.HitResult.Type.MISS ? eye.add(p.getRotationVec(1f).multiply(20)) : hit.getPos();
 		for (int i = 0; i < n; i++)
 			later.add(new Later(new int[] {1 + 20 * i}, () -> com.ultracraft.net.Net.toPlayer(p, new com.ultracraft.net.ExplosionPayload(0, Explosions.NORMAL.maxSize(), at))));
+		return 1;
+	}
+
+	private static int coin(ServerPlayerEntity p, int ageTenths, int blocks) {
+		var coin = new com.ultracraft.entity.CoinEntity(com.ultracraft.entity.UKEntities.COIN.get(), p.getServerWorld());
+		coin.setPosition(p.getEyePos().add(p.getRotationVec(1f).multiply(blocks)).subtract(0, coin.getHeight() / 2, 0));
+		coin.owner = p.getUuid();
+		coin.setNoGravity(true);
+		coin.setVelocity(Vec3d.ZERO);
+		coin.debugAge(ageTenths / 10f);
+		p.getServerWorld().spawnEntity(coin);
+		return 1;
+	}
+
+	private static int core(ServerPlayerEntity p) {
+		Vec3d dir = p.getRotationVec(1f);
+		UKProjectileEntity core = UKProjectileEntity.spawn(p.getServerWorld(), p, ProjectileKind.CORE, p.getEyePos().add(dir.multiply(1.5)), dir, 0);
+		core.setNoGravity(true);
+		core.setVelocity(Vec3d.ZERO);
 		return 1;
 	}
 

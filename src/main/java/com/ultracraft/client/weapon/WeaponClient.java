@@ -796,6 +796,17 @@ public final class WeaponClient {
 			}
 			case HitPayload.SWING -> { if (p != null) ArsenalClient.swingAnswered(p, msg.arg(), msg.tier(), msg.pos()); }
 			case HitPayload.JUGGLE -> {
+				if (msg.arg() == 6) {
+					// the Knuckleblaster freed a chainsaw: punchStamina = 2 (the parry flash brings its own sound)
+					punchStamina = 2;
+					break;
+				}
+				if (msg.arg() == 4 || msg.arg() == 5) {
+					// a punched coin (Punch.ActiveFrame on a Coin): the fist's Hook from 0.065; the coin's beam brings its sound
+					RigInstance f = fistRig();
+					if (f != null) f.play("Hook", 1, 0, 0.065f);
+					break;
+				}
 				if (msg.arg() == 2) {
 					// a punched sawblade: the parry's sound and Hook, without its flash or freeze
 					UKSound.play("uk.weapons.punch_projectile", 1f, 1f);

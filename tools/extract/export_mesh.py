@@ -187,6 +187,6 @@ if __name__ == "__main__":
         skip = tuple(sys.argv[sys.argv.index("--skip") + 1].split(","))
         args = [a for a in args if a != sys.argv[sys.argv.index("--skip") + 1]]
     if len(args) < 2:
-        print(__doc__)
+        print(__doc__ or "bad arguments")
         sys.exit(1)
     export(args[0], args[1], skip)

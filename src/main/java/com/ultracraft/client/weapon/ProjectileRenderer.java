@@ -428,8 +428,8 @@ public final class ProjectileRenderer extends EntityRenderer<UKProjectileEntity>
 	private static boolean sawCaught(UKProjectileEntity e, float tickDelta) {
 		net.minecraft.entity.Entity owner = MinecraftClient.getInstance().player; // (the owner is not synced; the saws are the local player's, as ChainsawFx assumes)
 		if (owner == null) return false;
-		// (within 1 u of the body centre, the saw's anchor, after 0.66 s; a little early here so the model never fills the view)
-		Vec3d centre = owner.getLerpedPos(tickDelta).add(0, owner.getHeight() / 2, 0);
+		// (within 1 u of the camera, the saw's anchor, after 0.66 s; a little early here so the model never fills the view)
+		Vec3d centre = owner.getCameraPosVec(tickDelta);
 		return e.getLerpedPos(tickDelta).distanceTo(centre) < Tune.get("proj.sawCatchDist") * Damage.SCALE_BLOCKS && e.age > 13;
 	}
 
@@ -589,7 +589,7 @@ public final class ProjectileRenderer extends EntityRenderer<UKProjectileEntity>
 	private static final double SAW_STAR_SPIN = Tune.def("proj.sawStarSpin", -1800, "chainsaw star spin, deg/s, negative = the other way (prefab Spin: 3600)");
 	private static final double SAW_STAR = Tune.def("proj.sawStarSize", 1, "chainsaw star size multiplier (prefab: 3.2 u)");
 	private static final double SAW_NEAR = Tune.def("proj.sawNearHide", 2.5, "chainsaw model hidden within this many u of the camera (its spawn / punch point)");
-	private static final double SAW_CATCH = Tune.def("proj.sawCatchDist", 1.5, "chainsaw counts as caught (model off, star small) within this many u of its thrower's body centre");
+	private static final double SAW_CATCH = Tune.def("proj.sawCatchDist", 1.5, "chainsaw counts as caught (model off, star small) within this many u of its thrower's camera");
 	private static final double SAW_TRAIL_T = Tune.def("proj.sawTrailTime", 0.5, "chainsaw trail time, s (prefab: 0.5)");
 	private static final double SAW_TRAIL_W = Tune.def("proj.sawTrailWidth", 2, "chainsaw trail width, u (prefab: 2 tapering)");
 	private static final double SAW_TRAIL_A = Tune.def("proj.sawTrailAlpha", 0.49, "chainsaw trail opacity at the saw (prefab: 0.49)");

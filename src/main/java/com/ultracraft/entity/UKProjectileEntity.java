@@ -523,10 +523,11 @@ public class UKProjectileEntity extends Entity {
 		if (sh == null || !sh.isAlive()) { discard(); return; }
 		double s = Damage.SCALE_BLOCKS;
 		sawIgnorePlayer += DT;
-		// attachedTransform = PlayerTracker.GetTarget(): the player's body centre (the saw comes back to the chest, below the view)
-		Vec3d anchor = sh.getBoundingBox().getCenter();
+		// attachedTransform = PlayerTracker.GetTarget(): a point parented to the camera, at the camera - the saw comes back to
+		// the middle of the view and is held there once caught (issue 4: it came back to the chest, below the view)
+		Vec3d anchor = sh.getEyePos();
 		if (sawInPlayer) {
-			setPosition(sh.getPos().add(0, 0.9, 0));
+			setPosition(anchor);
 			setVelocity(Vec3d.ZERO);
 			sawPlayerHitTimer += DT;
 			if (sawPlayerHitTimer >= 0.25f) discard();
@@ -648,7 +649,23 @@ public class UKProjectileEntity extends Entity {
 		sawOriginalVel = getVelocity();
 		sawPlayerHitTimer = 0;
 		setVelocity(Vec3d.ZERO);
-		setPosition(sh.getPos().add(0, 0.9, 0));
+		setPosition(sh.getEyePos());
+	}
+
+	/**
+	 * Punch.ActiveFrame, the Knuckleblaster on a Chainsaw: it is set at the camera, 1 u toward the parry look target,
+	 * freed from whatever it was sawing and turned into a sawblade flying there at 105 u/s (issue 4: the heavy punch
+	 * left it alone).
+	 */
+	public boolean knuckleblast(ServerWorld world, ServerPlayerEntity sh, Vec3d camera, Vec3d lookTarget) {
+		if (kind() != ProjectileKind.CHAINSAW || !isAlive()) return false;
+		Vec3d dir = lookTarget.subtract(camera);
+		dir = dir.lengthSquared() < 1e-9 ? sh.getRotationVec(1f) : dir.normalize();
+		sawStopped = false;
+		sawInPlayer = false;
+		setPosition(camera.add(dir.multiply(Damage.SCALE_BLOCKS)));
+		turnIntoSawblade(world, sh, dir);
+		return true;
 	}
 
 	private void turnIntoSawblade(ServerWorld world, ServerPlayerEntity sh, Vec3d v) {
@@ -876,7 +893,7 @@ public class UKProjectileEntity extends Entity {
 			if (Damage.debug && ((int) (age / DT)) % 5 == 0) com.ultracraft.UltraCraft.LOG.info("[cannonball] {} at {} v {}", getId(), getPos(), v);
 			if (cbLaunched) v = (v.lengthSquared() > 1e-12 ? v.normalize() : new Vec3d(0, 0, 1)).multiply(150 * Damage.SCALE_BLOCKS * DT);
 			else v = v.add(0, -40 * Damage.SCALE_BLOCKS * DT * DT, 0);
-		} else if (k == ProjectileKind.CORE) v = v.add(0, -40 * Damage.SCALE_BLOCKS * DT * DT, 0); // a Rigidbody under the project's (0, -40, 0)
+		} else if (k == ProjectileKind.CORE) { if (!hasNoGravity()) v = v.add(0, -40 * Damage.SCALE_BLOCKS * DT * DT, 0); } // a Rigidbody under the project's (0, -40, 0) (/ukdebug core: none)
 		else if (k.gravity || k.nail()) v = v.add(0, -9.81 * Damage.SCALE_BLOCKS * DT * DT, 0);
 		if (sawHeld) {
 			// (punched: straight on until it is further from the magnet than when it was hit, then round again)
@@ -1591,6 +1608,8 @@ public class UKProjectileEntity extends Entity {
 		Vec3d dir = aim.subtract(from);
 		if (dir.lengthSquared() < 1e-6) dir = look;
 		java.util.List<com.ultracraft.weapon.Hitscan.Hit> hits = com.ultracraft.weapon.Hitscan.fire(by, from, dir.normalize(), com.ultracraft.weapon.Hitscan.GRENADE_BEAM, 0, false);
+		// a coin took the beam: it carries it on and the explosion goes off where it lands (CoinEntity.fireAltBeam)
+		if (com.ultracraft.weapon.Hitscan.lastHitCoin) return;
 		Vec3d endAt = hits.isEmpty() ? com.ultracraft.weapon.Hitscan.lastEnd : hits.get(hits.size() - 1).point();
 		Explosions.explode(world, by, endAt, Explosions.SUPER, false, "hammer0", null);
 	}

@@ -33,6 +33,6 @@ def export(out_dir: str, keys):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        print(__doc__)
+        print(__doc__ or "bad arguments")
         sys.exit(1)
     export(sys.argv[1], sys.argv[2:])

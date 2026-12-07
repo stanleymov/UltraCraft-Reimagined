@@ -17,7 +17,7 @@ loom {
     }
     runs {
         client {
-            programArgs "--quickPlaySingleplayer", "New World", "--width", "2560", "--height", "1440"
+            programArgs "--quickPlaySingleplayer", (project.findProperty("ukWorld") ?: "New World"), "--width", "2560", "--height", "1440"
         }
     }
 }

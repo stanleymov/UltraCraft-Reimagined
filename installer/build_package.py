@@ -86,6 +86,13 @@ def setup_files():
     for t in TOOLS:
         (s / "tools" / t).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / "tools" / t, s / "tools" / t)
+    # the user's rule for every public release: no code comments in what ships (the source keeps them); each file is
+    # checked to differ only by its comments and docstrings
+    import release_strip
+    shipped = [s / "setup.pyw", s / "engine.py", s / "version.json"] + [s / "tools" / t for t in TOOLS]
+    for f in shipped:
+        release_strip.strip_file(f)
+    print("comments stripped from", len(shipped), "setup files")
 
 
 def binaries():

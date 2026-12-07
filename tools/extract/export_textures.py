@@ -65,5 +65,5 @@ def export(out_dir: str, prefixes: list[str], game=None) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        sys.exit(__doc__)
+        sys.exit(__doc__ or "bad arguments")
     export(sys.argv[1], sys.argv[2:])

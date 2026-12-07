@@ -58,11 +58,18 @@ public final class ArsenalClient {
 	public float heatUp, heatSinks = 2;
 
 	/**
-	 * Each nailgun and sawblade launcher (per variation) keeps its own heat, heat sinks and burnout while put away, like
+	 * Each nailgun and sawblade launcher (per variation) keeps its own heat sinks and burnout while put away, like
 	 * the game's separate weapon objects (WeaponCharges: naiHeatsinks for the Overheat nailgun, naiSawHeatsinks for the
 	 * Overheat saw launcher); heatUp / heatSinks / burnOut above are the held one's. Key: alt * 3 + variation.
 	 */
 	private final java.util.Map<Integer, float[]> nailStates = new java.util.HashMap<>();
+	/**
+	 * WeaponCharges.naiheatUp / nai0set: the heat itself is ONE value for every nailgun and sawblade launcher - written
+	 * when one is put away, taken by the next one drawn if it has a heat sink left, cooling 0.3/s meanwhile (issue 4:
+	 * the green one came out cold after the others had heated up). Only the sinks and the burnout stay per gun.
+	 */
+	private float sharedHeat;
+	private boolean sharedHeatSet;
 
 	/**
 	 * The heat sinks a nailgun holds at most: 2 on the nailgun, 1 on the saw launcher (only the Overheat spends them; the
@@ -73,14 +80,19 @@ public final class ArsenalClient {
 	}
 
 	private void saveNail() {
-		if (outKind == WeaponKind.NAILGUN) nailStates.put((outAlt ? 3 : 0) + outVariation, new float[] {heatUp, heatSinks, burnOut ? 1 : 0});
+		if (outKind != WeaponKind.NAILGUN) return;
+		nailStates.put((outAlt ? 3 : 0) + outVariation, new float[] {heatUp, heatSinks, burnOut ? 1 : 0});
+		sharedHeat = heatUp;
+		sharedHeatSet = true;
 	}
 
 	private void loadNail(int variation, boolean alt) {
 		float[] st = nailStates.remove((alt ? 3 : 0) + variation);
-		heatUp = st == null ? 0 : st[0];
 		heatSinks = st == null ? sinkMax(variation, alt) : st[1];
 		burnOut = st != null && st[2] > 0;
+		// Nailgun.OnEnable: if (nai0set) { nai0set = false; if (heatSinks >= 1) heatUp = naiheatUp; }
+		heatUp = sharedHeatSet && heatSinks >= 1 ? sharedHeat : st == null ? 0 : st[0];
+		sharedHeatSet = false;
 	}
 	public boolean burnOut, canShoot;
 	public float fireCooldown;
@@ -125,7 +137,7 @@ public final class ArsenalClient {
 		rocketcharge = 0; rocketFreezeTime = 5; rocketCannonballCharge = 1; rocketNapalmFuel = 1; rocketFrozen = false;
 		UKSound.stop(CLOCK_TICK);
 		shotgunReady = true; primaryCharge = 0; grenadeForce = 0; charging = false;
-		heatUp = 0; heatSinks = 2; burnOut = false; nailStates.clear(); canShoot = true; fireCooldown = 0;
+		heatUp = 0; heatSinks = 2; burnOut = false; nailStates.clear(); sharedHeat = 0; sharedHeatSet = false; canShoot = true; fireCooldown = 0;
 		zooming = false; cbCharge = 0; firingNapalm = false;
 		outKind = null; outVariation = -1; hooked = false;
 	}
@@ -198,6 +210,7 @@ public final class ArsenalClient {
 			float max = sinkMax(outVariation, outAlt);
 			if (heatSinks < max && !UKKeys.ATTACK.held) heatSinks = Math.min(max, heatSinks + 0.125f * DT);
 		}
+		if (sharedHeat > 0) sharedHeat = Math.max(0, sharedHeat - 0.3f * DT);
 		for (var en : nailStates.entrySet()) {
 			float[] st = en.getValue();
 			float max = sinkMax(en.getKey() % 3, en.getKey() >= 3);
@@ -291,7 +304,6 @@ public final class ArsenalClient {
 	/** The switch-in (Equip from the first frame) when the held arsenal weapon, variation or version changes. */
 	public void switchIn(WeaponKind kind, int variation, boolean alt) {
 		if (kind == outKind && variation == outVariation && alt == outAlt) return;
-		outAlt = alt;
 		// the new weapon's own rig: `alt` still held the last weapon's version when the switch is caught mid-frame
 		// (advanceRigs), so Equip went to the other rig (alt revolver -> shotgun played it on the hammer, the sawblade
 		// launcher's on the nailgun) and the gun just appeared
@@ -300,8 +312,11 @@ public final class ArsenalClient {
 		hammerLoopsOff();
 		if (kind == WeaponKind.SHOTGUN && alt) hammerOut();
 		if (sawIdling) { UKSound.stop("uk.weapons.chainsawidle"); sawIdling = false; }
-		// the nailgun put away keeps its heat and sinks; the one taken out gets its own back
+		// the nailgun put away keeps its sinks and burnout and hands its heat on; the one taken out gets its own sinks back
+		// (saved under the OLD gun's key: outAlt changes only after this - it used to change first, filing a nailgun's
+		// state under the sawblade launcher's key and the other way round)
 		saveNail();
+		outAlt = alt;
 		if (kind == WeaponKind.NAILGUN) loadNail(variation, alt);
 		// GunControl: weapon switched in → Equip clip, its event arms the gun
 		outKind = kind;
@@ -322,6 +337,7 @@ public final class ArsenalClient {
 	private void hammerLoopsOff() {
 		for (String l : new String[] {"uk.weapons.hammerpull", "uk.weapons.hammermotorloop_d2", "uk.environment.steamloop3", "uk.weapons.chainsawsparkloop"}) UKSound.stop(l);
 		hammerOverheated = false;
+		hammerCooldownPending = false;
 	}
 
 	/** Whether a weapon of this copy is out (it is put away when the hand empties). */
@@ -490,7 +506,8 @@ public final class ArsenalClient {
 		}
 		// Shotgun.Update: the Core Eject charges only while not resettingCores (the throw-reload has to reach ReadyGun);
 		// the Sawed-On needs a full saw and gunReady
-		boolean canCharge = variation == 0 ? !resettingCores && (charging || coreReadyFor >= Tune.get("weapons.coreReadyHold")) : (variation == 2 && shoSawCharge >= 1 && shotgunReady);
+		// (and, for both, sinceLastCore > 0.5 s: issue 4 - a parry cut the reload short and cores fired every tick)
+		boolean canCharge = (charging || sinceLastCore > 0.5f) && (variation == 0 ? !resettingCores && (charging || coreReadyFor >= Tune.get("weapons.coreReadyHold")) : (variation == 2 && shoSawCharge >= 1 && shotgunReady));
 		if (fire2 && variation != 1 && canCharge) {
 			if (!charging && variation == 2) { UKSound.play("uk.weapons.chainsawon", 0.7f, 1f); UKSound.loop("uk.weapons.chainsawloop", 0.5f, 1f); }
 			if (!charging && variation == 0) UKSound.loop("uk.weapons.electriccharge", 0.5f, 0.5f);
@@ -505,13 +522,14 @@ public final class ArsenalClient {
 		} else if (charging && variation != 1) {
 			charging = false;
 			sinceLastCore = 0;
-			if (variation == 0) resettingCores = true;
 			if (variation == 0) {
 				UKSound.stop("uk.weapons.electriccharge");
 				fire(p, FirePayload.SHOTGUN, 1, Math.round(grenadeForce));
 				UKSound.play("uk.weapons.steampunk_weapons_-_shotgun_2_-_shot_-_05", 0.45f * (float) Math.sqrt(Math.max(0, 1 - (grenadeForce * grenadeForce) / 3600f)), 1f);
 				UKSound.play("uk.weapons.steampunk_weapons_-_shotgun_2_-_shot_-_03", 0.45f * (grenadeForce / 60f), UKSound.range(0.75f, 0.85f));
 				if (rig != null) rig.play("FireWithThrowReload", 1, 0);
+				// after the play: a zero-fade play fires the cut clip's pending events, and the old ReadyGun cleared this at once
+				resettingCores = true;
 				shotgunReady = false;
 				// the cores the throw-reload flings out go red-hot (as seen in the game) and cool once ReleaseHeat vents them
 				heatGlow = 1; releasingHeat = false;
@@ -886,6 +904,8 @@ public final class ArsenalClient {
 	public final float[] hammerOverheat = new float[3];
 	public int tier, shoAltYellows;
 	public boolean chargingSwing, hammerOverheated;
+	/** The overheat began during a swing: IdleCooldown waits for the swing clip's exit time (Hammer.controller: 0.96). */
+	private boolean hammerCooldownPending;
 	static {
 		Tune.def("hammer.speedMax", 60, "Impact Hammer dial: V1 speed (u/s) that fills it (from the game: 60)");
 		Tune.def("hammer.speedEase", 2, "Impact Hammer dial: how fast it follows the speed, per second (from the game: 2)");
@@ -921,10 +941,20 @@ public final class ArsenalClient {
 		else if (nadeCharging) { nadeCharging = false; UKSound.play("uk.weapons.hammernadeready", 0.75f, 1f); }
 		boolean overheated = hammerOverheat[variation] > 0;
 		if (overheated && !hammerOverheated) {
-			if (rig != null) rig.play("IdleCooldown", 1, 0.1f);
+			hammerCooldownPending = true;
 			UKSound.loop("uk.environment.steamloop3", 0.75f, 0.75f);
 		}
+		// Fire / FireStrong / FireStrongest leave only by their exit time into IdleCooldown: the red hit's swing plays out
+		// first (issue 4: the cooldown cut it off on the next tick)
+		if (overheated && hammerCooldownPending) {
+			String clip = rig == null ? null : rig.currentClip();
+			if (clip == null || !clip.startsWith("Fire") || rig.secondsTo(0.96f) <= 0) {
+				if (rig != null) rig.play("IdleCooldown", 1, 0.1f);
+				hammerCooldownPending = false;
+			}
+		}
 		if (!overheated && hammerOverheated) {
+			hammerCooldownPending = false;
 			if (rig != null) rig.play("Idle", 1, 0.1f);
 			UKSound.stop("uk.environment.steamloop3");
 		}
@@ -1101,7 +1131,10 @@ public final class ArsenalClient {
 		if (strong) {
 			// DeliverDamage: TrueStop 0.05 / 0.25 / 0.5, HammerHit, launched back (300 tier + 100), at least the stored speed
 			UKSound.play("uk.weapons.hammerimpact", 1f, UKSound.range(0.8f, 1.2f));
-			hitstopFor(hitTier == 2 ? 0.5f : hitTier == 1 ? 0.25f : 0.05f);
+			float stop = hitTier == 2 ? 0.5f : hitTier == 1 ? 0.25f : 0.05f;
+			hitstopFor(stop);
+			// TimeController.TrueStop: the whole game holds, not only the arm (issue 4: no freeze-frame on hits)
+			v.freeze(stop);
 			com.ultracraft.client.v1.V1Movement.launch(v, look.multiply(-(300 * hitTier + 100)), 8);
 			if (v.vel.length() < storedSpeed) v.vel = look.multiply(-storedSpeed);
 			if (hitTier == 2) hammerOverheat[variation] = 7f;

@@ -736,7 +736,7 @@ public final class GunDisplays {
 	 * @param fy -1 when the canvas reads upside down in our rig
 	 */
 	private static void digits(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f bone, String s, float cx, float cy, float h, float r, float g, float b, float fy) {
-		VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(DIGITS));
+		VertexConsumer vc = buffers.getBuffer(screen(DIGITS));
 		float w = h * 56f / 85f;
 		float x = cx - w * s.length() / 2;
 		float yb = (cy - h / 2) * fy, yt = (cy + h / 2) * fy;
@@ -765,7 +765,7 @@ public final class GunDisplays {
 	 * the variation colour, the one still filling is emptyColor (0.33 grey); the icons copy their meter's colour.
 	 */
 	private static void nailgunAttractor(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f cb, float ammo, float charge, float dt, float vr, float vg, float vb) {
-		VertexConsumer white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		VertexConsumer white = buffers.getBuffer(screen(WHITE));
 		rect(white, pm, cb, -32, -12, 32, 12, 0.001f, 1, 1, 1, 0.078f);
 		// this Canvas' frame has its y the other way round in our rig (the Text carries InvertCorrection in the game)
 		float fy = Tune.on("view.nailFlip") ? -1 : 1;
@@ -796,7 +796,7 @@ public final class GunDisplays {
 	 * fill following the sinks at 20/s, a full one green (0.267, 1, 0.271), the one still filling emptyColor.
 	 */
 	private static void nailgunOverheat(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f cb, float heat, float sinks, float dt, float fy, boolean oneSink) {
-		VertexConsumer white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		VertexConsumer white = buffers.getBuffer(screen(WHITE));
 		// (the saw launcher's backdrop is black at 0.08, the nailgun's white)
 		float bg = oneSink ? 0 : 1;
 		rect(white, pm, cb, -32, -12, 32, 12, 0.001f, bg, bg, bg, 0.078f);
@@ -805,11 +805,11 @@ public final class GunDisplays {
 		float fr, fg, fb;
 		if (h <= 0 && sinks < 1) { fr = fg = fb = 0; }
 		else { fr = 0.33f + (1f - 0.33f) * h; fg = 0.33f + (0.5f - 0.33f) * h; fb = 0.33f * (1 - h); }
-		VertexConsumer frame = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/heatsinkmeter.png")));
+		VertexConsumer frame = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/heatsinkmeter.png")));
 		rectUV(frame, pm, cb, -32, 12 * fy, 32, -4 * fy, 0.002f, 0, 0, 1, 1, fr, fg, fb, 1);
 		// the heat
 		if (h > 0) {
-			VertexConsumer fill = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/meter_2.png")));
+			VertexConsumer fill = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/meter_2.png")));
 			rectUV(fill, pm, cb, -24.5f, 7 * fy, -24.5f + 45 * h, 1 * fy, 0.003f, 0, 0, 1, 1, 1f, 0.5f, 0f, 1);
 		}
 		// the heat sinks
@@ -817,7 +817,7 @@ public final class GunDisplays {
 		int slot = oneSink ? 1 : 0, n = oneSink ? 1 : 2;
 		float target = Math.max(0, Math.min(n, sinks));
 		overheatSinkFill[slot] += Math.signum(target - overheatSinkFill[slot]) * Math.min(Math.abs(target - overheatSinkFill[slot]), 20 * dt);
-		VertexConsumer sink = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/heatsinkmeterfilled.png")));
+		VertexConsumer sink = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/heatsinkmeterfilled.png")));
 		for (int i = 0; i < n; i++) {
 			float f = Math.max(0, Math.min(1, overheatSinkFill[slot] - i));
 			if (f <= 0) continue;
@@ -850,8 +850,18 @@ public final class GunDisplays {
 		});
 	}
 
+	/**
+	 * The gun screens' layer. ULTRAKILL's monitors are unlit UI; Minecraft's entity shaders light by the camera's pitch,
+	 * so without a shader pack the screens darkened looking up (coin dots 255 / 197 / 102 green down / level / up:
+	 * the "shadows" of issue 4). The text shader is the unlit one (it skips the normal and overlay the quads carry);
+	 * under a shader pack the entity layer stays, as tuned.
+	 */
+	private static RenderLayer screen(Identifier id) {
+		return com.ultracraft.client.render.UkLayers.shadersOn() ? RenderLayer.getEntityTranslucentCull(id) : RenderLayer.getText(id);
+	}
+
 	private static VertexConsumer tex(VertexConsumerProvider buffers, Identifier id) {
-		return buffers.getBuffer(RenderLayer.getEntityTranslucentCull(id));
+		return buffers.getBuffer(screen(id));
 	}
 	/** glyphs.png's order (build_assets.export_digit_strip). */
 	private static final String GLYPH_ORDER = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-";
@@ -870,7 +880,7 @@ public final class GunDisplays {
 
 	/** Words on a canvas from glyphs.png (the game's VCR OSD Mono), centred at (cx, cy), `h` tall; like digits(). */
 	private static void label(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f bone, String s, float cx, float cy, float h, float out, float r, float g, float b, float fy) {
-		VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(GLYPHS));
+		VertexConsumer vc = buffers.getBuffer(screen(GLYPHS));
 		float w = h * 56f / 85f;
 		float x = cx - w * s.length() / 2;
 		float yb = (cy - h / 2) * fy, yt = (cy + h / 2) * fy;
@@ -900,7 +910,7 @@ public final class GunDisplays {
 		ZapperClient z = ZapperClient.cur();
 		float fy = Tune.on("view.nailFlip") ? -1 : 1;
 		float max = ZapperClient.MAX_DISTANCE;
-		VertexConsumer white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		VertexConsumer white = buffers.getBuffer(screen(WHITE));
 		rect(white, pm, cb, -32, -12, 32, 12, 0.001f, 1, 1, 1, 0.078f);
 		String status = "";
 		float sr = 1, sg = 1, sb = 1;
@@ -949,7 +959,7 @@ public final class GunDisplays {
 		// quads are sorted by distance, so the meter's thin ticks could land on top of the black)
 		if (recharging) {
 			rect(white, pm, cb, -32, -12, 32, 12, 0.0045f, 0, 0, 0, 1);
-			VertexConsumer clock = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/zappertimer.png")));
+			VertexConsumer clock = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/zappertimer.png")));
 			squareFill(clock, pm, cb, 0, -3 * fy, 8, 0.005f, recharge / 5, 1, 1, 1, 1);
 			label(buffers, pm, cb, "RECHARGING...", 0, 12 - 3.4f, (float) Tune.get("view.zapTextSize") * 6.8f / 6f, 0.005f, 1, 1, 1, fy);
 			return;
@@ -957,7 +967,7 @@ public final class GunDisplays {
 		// StatusText: the top 7 units, centred
 		if (!status.isEmpty()) label(buffers, pm, cb, status, 0, 8.5f, (float) Tune.get("view.zapTextSize"), 0.003f, sr, sg, sb, fy);
 		// DistanceMeter: y -5 .. 5 (the white buffer again: the text took the shared one)
-		white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		white = buffers.getBuffer(screen(WHITE));
 		float corner = (float) Tune.get("view.zapCorner");
 		float v = Math.max(0, Math.min(1, zapDistanceMeter));
 		chamferRect(white, pm, cb, -32, -5 * fy, 32, 5 * fy, 0.002f, corner, 0.1f, 0.1f, 0.1f, 1);
@@ -973,13 +983,13 @@ public final class GunDisplays {
 			float zv = Math.max(0, Math.min(1, zapValue));
 			chamferRect(white, pm, cb, -32, -11 * fy, 32, -6 * fy, 0.002f, corner, 1f, 0.235f, 0.235f, 1);
 			if (zv > 0) chamferRect(white, pm, cb, -32, -11 * fy, -32 + 64 * zv, -6 * fy, 0.0025f, corner, 1, 1, 1, 1);
-			VertexConsumer bolt = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/lightningboltsmall.png")));
+			VertexConsumer bolt = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/lightningboltsmall.png")));
 
 			rectUV(bolt, pm, cb, -29, -10.5f * fy, -25, -6.5f * fy, 0.003f, 0, 0, 1, 1, 0, 0, 0, 1);
 		}
 		// the warning X
 		if (showX) {
-			VertexConsumer xv = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/pixelx_1.png")));
+			VertexConsumer xv = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/pixelx_1.png")));
 			rectUV(xv, pm, cb, -15, -15 * fy, 15, 15 * fy, 0.004f, 0, 0, 1, 1, 1, xWhite ? 1 : 0, xWhite ? 1 : 0, 1);
 		}
 	}
@@ -1367,7 +1377,7 @@ public final class GunDisplays {
 	 */
 	private static void labelTurned(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f bone, java.util.List<String> lines, float cx, float cy,
 			float w, float h, float lineH, float advX, float advY, float out, float r, float g, float b, float fy) {
-		VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(GLYPHS));
+		VertexConsumer vc = buffers.getBuffer(screen(GLYPHS));
 		float upX = -advY, upY = advX;
 		int n = GLYPH_ORDER.length();
 		for (int li = 0; li < lines.size(); li++) {
@@ -1419,7 +1429,7 @@ public final class GunDisplays {
 	 */
 	private static void sawAttractor(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f cb, float saws, float charge, float dt, float vr, float vg, float vb) {
 		float fy = (float) Tune.get("view.sawFlip");
-		VertexConsumer white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		VertexConsumer white = buffers.getBuffer(screen(WHITE));
 		rect(white, pm, cb, -58, -14 * fy, -10, 10 * fy, 0.001f, 1, 1, 1, 0.078f);
 		float target = Math.max(0, Math.min(3, charge));
 		sawSinkFill += Math.signum(target - sawSinkFill) * Math.min(Math.abs(target - sawSinkFill), 20 * dt);
@@ -1500,11 +1510,11 @@ public final class GunDisplays {
 	private static void sawZapper(VertexConsumerProvider.Immediate buffers, Matrix4f pm, Matrix4f cb, float recharge, float dt, float vr, float vg, float vb) {
 		float fy = (float) Tune.get("view.sawFlip");
 		ZapHud hud = zapHud(recharge, dt, vr, vg, vb, true);
-		VertexConsumer white = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+		VertexConsumer white = buffers.getBuffer(screen(WHITE));
 		rect(white, pm, cb, -32, -12, 32, 12, 0.001f, 1, 1, 1, 0.078f);
 		if (hud.recharging()) {
 			rect(white, pm, cb, -32, -12, 32, 12, 0.0045f, 0, 0, 0, 1);
-			VertexConsumer clock = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/zappertimer.png")));
+			VertexConsumer clock = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/zappertimer.png")));
 			squareFill(clock, pm, cb, 0, 0, 10, 0.005f, recharge / 5, 1, 1, 1, 1);
 			Object[] ft = fitText("RECHARGING", 24, 21, 8.2f, 4f);
 			float s = (Float) ft[1];
@@ -1534,7 +1544,7 @@ public final class GunDisplays {
 			labelTurned(buffers, pm, cb, lines, 26, 0, s * 56f / 96f, s * 0.885f, s, 0, -1, 0.0038f, hud.sr(), hud.sg(), hud.sb(), fy);
 		}
 		if (hud.showX()) {
-			VertexConsumer xv = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/pixelx_1.png")));
+			VertexConsumer xv = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/pixelx_1.png")));
 			rectUV(xv, pm, cb, -30, -15 * fy, 30, 15 * fy, 0.004f, 0, 0, 1, 1, 1, hud.xWhite() ? 1 : 0, hud.xWhite() ? 1 : 0, 1);
 		}
 	}
@@ -1586,9 +1596,9 @@ public final class GunDisplays {
 					// canvas and 2 in from it, so their centres sit at (+-3, +-3) with a 1 unit gap; fillAmount = charge/100 - i,
 					// Radial360 from the bottom clockwise on a canvas scaled (-x, -y), i.e. clockwise from the top on screen;
 					// red while filling, the variation colour once full, nothing while empty
-					VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+					VertexConsumer vc = buffers.getBuffer(screen(WHITE));
 					rect(vc, pm, mb, -0.5f, -0.5f, 0.5f, 0.5f, 0.001f, 0, 0, 0, 1);
-					VertexConsumer dv = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/dot.png")));
+					VertexConsumer dv = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/dot.png")));
 					float coinCharge = w.rev1charge;
 					float dp = (float) Tune.get("view.dotPos") / 15f;
 					float[][] dots = {{-dp, dp}, {dp, dp}, {-dp, -dp}, {dp, -dp}};
@@ -1603,21 +1613,21 @@ public final class GunDisplays {
 					// alternate Sharpshooter: Background 1 ('meter 7', 11x11, (0.21, 0.04, 0.04)) under Meter 1 ('targetSquare',
 					// 11x11, Radial360 from the bottom clockwise) filled by charge / 300: grey while filling, the variation
 					// colour when full; both centred on the 15x15 canvas
-					VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+					VertexConsumer vc = buffers.getBuffer(screen(WHITE));
 					rect(vc, pm, mb, -0.5f, -0.5f, 0.5f, 0.5f, 0.001f, 0, 0, 0, 1);
 					float hs = Tune.getF("view.altSharpSize") / 30f, ox = Tune.getF("view.altSharpX") / 15f, oy = Tune.getF("view.altSharpY") / 15f;
 					float mxs = Tune.on("view.canvasMirror") ? -1 : 1;
-					VertexConsumer bg = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/meter_7.png")));
+					VertexConsumer bg = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/meter_7.png")));
 					rect(bg, pm, mb, mxs * ox - hs, oy - hs, mxs * ox + hs, oy + hs, 0.002f, 0.2075f, 0.042f, 0.042f, 1);
 					float fill = Math.max(0, Math.min(1, w.rev2charge / 300f));
 					boolean full = fill >= 1;
-					VertexConsumer tv = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(new Identifier(UltraCraft.MOD_ID, "textures/uk/targetsquare.png")));
+					VertexConsumer tv = buffers.getBuffer(screen(new Identifier(UltraCraft.MOD_ID, "textures/uk/targetsquare.png")));
 					squareFill(tv, pm, mb, ox, -oy, hs, 0.003f, fill, full ? vr : 0.5f, full ? vg : 0.5f, full ? vb : 0.5f, 1);
 				} else if (mb != null && variation == 2) {
 					// Sharpshooter: Background 1-3 (3.75x11, anchored bottom-right with a right/bottom pivot at x -1 / -5.625 /
 					// -10.25, y 2, i.e. from -5.5 to 5.5 on the 15x15 canvas: centred; colour (0.21, 0.04, 0.04)) under
 					// Meter 1-3 filled bottom-up by charge/100 - i; grey while filling, (1, 0.235, 0.235) once full
-					VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+					VertexConsumer vc = buffers.getBuffer(screen(WHITE));
 					rect(vc, pm, mb, -0.5f, -0.5f, 0.5f, 0.5f, 0.001f, 0, 0, 0, 1);
 					float charge = w.rev2charge;
 					float mx = Tune.on("view.canvasMirror") ? -1 : 1;
@@ -1670,7 +1680,7 @@ public final class GunDisplays {
 				if (cb != null) cb = new Matrix4f(cb).translate(Tune.getF("view.shotgunScreenX"), Tune.getF("view.shotgunScreenY"), 0);
 				if (cb != null) {
 					// Canvas (2) 60×20: black panel, the slider's meter, ticks at 0 / ±15
-					VertexConsumer vc = buffers.getBuffer(RenderLayer.getEntityTranslucentCull(WHITE));
+					VertexConsumer vc = buffers.getBuffer(screen(WHITE));
 					rect(vc, pm, cb, -30, -10, 30, 10, 0.001f, 0, 0, 0, 1);
 					float value, r, g, b;
 					if (variation == 1) {
